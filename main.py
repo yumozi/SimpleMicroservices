@@ -13,6 +13,8 @@ from typing import Optional
 
 from models.person import PersonCreate, PersonRead, PersonUpdate
 from models.address import AddressCreate, AddressRead, AddressUpdate
+from models.pet import PetCreate, PetRead, PetUpdate
+from models.owner import OwnerCreate, OwnerRead, OwnerUpdate
 from models.health import Health
 
 port = int(os.environ.get("FASTAPIPORT", 8000))
@@ -22,10 +24,12 @@ port = int(os.environ.get("FASTAPIPORT", 8000))
 # -----------------------------------------------------------------------------
 persons: Dict[UUID, PersonRead] = {}
 addresses: Dict[UUID, AddressRead] = {}
+pets: Dict[UUID, PetRead] = {}
+owners: Dict[UUID, OwnerRead] = {}
 
 app = FastAPI(
-    title="Person/Address API",
-    description="Demo FastAPI app using Pydantic v2 models for Person and Address",
+    title="Person/Address/Pet/Owner API",
+    description="Demo FastAPI app using Pydantic v2 models for Person, Address, Pet, and Owner",
     version="0.1.0",
 )
 
@@ -160,11 +164,98 @@ def update_person(person_id: UUID, update: PersonUpdate):
     return persons[person_id]
 
 # -----------------------------------------------------------------------------
+# Pet endpoints
+# -----------------------------------------------------------------------------
+@app.post("/pets", response_model=PetRead, status_code=201)
+def create_pet(pet: PetCreate):
+    pet_read = PetRead(**pet.model_dump())
+    pets[pet_read.id] = pet_read
+    return pet_read
+
+@app.get("/pets", response_model=List[PetRead])
+def list_pets(
+    name: Optional[str] = Query(None, description="Filter by pet name"),
+    birth_date: Optional[str] = Query(None, description="Filter by date of birth (YYYY-MM-DD)"),
+):
+    results = list(pets.values())
+
+    if name is not None:
+        results = [p for p in results if p.name == name]
+    if birth_date is not None:
+        results = [p for p in results if str(p.birth_date) == birth_date]
+
+    return results
+
+@app.get("/pets/{pet_id}", response_model=PetRead)
+def get_pet(pet_id: UUID):
+    if pet_id not in pets:
+        raise HTTPException(status_code=404, detail="Pet not found")
+    return pets[pet_id]
+
+@app.patch("/pets/{pet_id}", response_model=PetRead)
+def update_pet(pet_id: UUID, update: PetUpdate):
+    if pet_id not in pets:
+        raise HTTPException(status_code=404, detail="Pet not found")
+    stored = pets[pet_id].model_dump()
+    stored.update(update.model_dump(exclude_unset=True))
+    pets[pet_id] = PetRead(**stored)
+    return pets[pet_id]
+
+# -----------------------------------------------------------------------------
+# Owner endpoints
+# -----------------------------------------------------------------------------
+@app.post("/owners", response_model=OwnerRead, status_code=201)
+def create_owner(owner: OwnerCreate):
+    owner_read = OwnerRead(**owner.model_dump())
+    owners[owner_read.id] = owner_read
+    return owner_read
+
+@app.get("/owners", response_model=List[OwnerRead])
+def list_owners(
+    first_name: Optional[str] = Query(None, description="Filter by first name"),
+    last_name: Optional[str] = Query(None, description="Filter by last name"),
+    email: Optional[str] = Query(None, description="Filter by email"),
+    phone: Optional[str] = Query(None, description="Filter by phone number"),
+    pet_name: Optional[str] = Query(None, description="Filter by name of at least one pet"),
+):
+    results = list(owners.values())
+
+    if first_name is not None:
+        results = [o for o in results if o.first_name == first_name]
+    if last_name is not None:
+        results = [o for o in results if o.last_name == last_name]
+    if email is not None:
+        results = [o for o in results if o.email == email]
+    if phone is not None:
+        results = [o for o in results if o.phone == phone]
+
+    if pet_name is not None:
+        results = [o for o in results if any(pet.name == pet_name for pet in o.pets)]
+
+    return results
+
+@app.get("/owners/{owner_id}", response_model=OwnerRead)
+def get_owner(owner_id: UUID):
+    if owner_id not in owners:
+        raise HTTPException(status_code=404, detail="Owner not found")
+    return owners[owner_id]
+
+@app.patch("/owners/{owner_id}", response_model=OwnerRead)
+def update_owner(owner_id: UUID, update: OwnerUpdate):
+    if owner_id not in owners:
+        raise HTTPException(status_code=404, detail="Owner not found")
+    stored = owners[owner_id].model_dump()
+    stored.update(update.model_dump(exclude_unset=True))
+    owners[owner_id] = OwnerRead(**stored)
+    return owners[owner_id]
+
+
+# -----------------------------------------------------------------------------
 # Root
 # -----------------------------------------------------------------------------
 @app.get("/")
 def root():
-    return {"message": "Welcome to the Person/Address API. See /docs for OpenAPI UI."}
+    return {"message": "Welcome to the Person/Address/Owner/Pet API. See /docs for OpenAPI UI."}
 
 # -----------------------------------------------------------------------------
 # Entrypoint for `python main.py`
